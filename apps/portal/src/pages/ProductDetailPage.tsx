@@ -1,0 +1,686 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { motion } from 'motion/react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  BarChart3,
+  BellRing,
+  CheckCircle2,
+  CheckSquare,
+  Columns3,
+  Cpu,
+  ExternalLink,
+  FileText,
+  GitCompare,
+  History,
+  Layers,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Target,
+} from 'lucide-react';
+import type {
+  ProductContentSectionDTO,
+  ProductDetailDTO,
+  ProductSummaryDTO,
+} from '@mobileum/shared';
+import { catalogueApi } from '@/api/catalogueApi';
+import { ProductCard } from '@/components/home/ProductCard';
+import { Footer } from '@/components/layout/Footer';
+import { Navbar } from '@/components/layout/Navbar';
+import { ScreenshotGallery } from '@/components/product/ScreenshotGallery';
+import { VideoDemoSection } from '@/components/product/VideoDemoSection';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+
+const FEATURE_ICONS: Record<string, typeof ShieldCheck> = {
+  ShieldCheck,
+  BadgeCheck,
+  BellRing,
+  SlidersHorizontal,
+  GitCompare,
+  CheckSquare,
+  History,
+  BarChart3,
+  Target,
+  Columns3,
+  FileText,
+  Sparkles,
+  Cpu,
+};
+
+export function ProductDetailPage() {
+  const { slug = '' } = useParams<{ slug: string }>();
+
+  const [loading, setLoading] = useState(true);
+  const [product, setProduct] = useState<ProductDetailDTO | null>(null);
+  const [previous, setPrevious] = useState<ProductSummaryDTO | null>(null);
+  const [next, setNext] = useState<ProductSummaryDTO | null>(null);
+  const [related, setRelated] = useState<ProductSummaryDTO[]>([]);
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
+
+  useEffect(() => {
+    setHeroImageFailed(false);
+  }, [slug]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    let active = true;
+    const loadProduct = async () => {
+      setLoading(true);
+      try {
+        const result = await catalogueApi.getProductBySlug(slug);
+        if (!active) return;
+        setProduct(result.product);
+        setPrevious(result.previous);
+        setNext(result.next);
+        setRelated(result.related);
+      } catch {
+        if (active) setProduct(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadProduct();
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
+        <Navbar />
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-5 py-14 sm:px-8">
+          <div className="h-5 w-48 animate-pulse rounded bg-slate-200" />
+          <div className="h-12 w-2/3 animate-pulse rounded-xl bg-slate-200" />
+          <div className="aspect-video w-full animate-pulse rounded-2xl bg-slate-200" />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
+        <Navbar />
+        <main className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center px-6 py-24 text-center">
+          <h1 className="text-3xl font-semibold text-slate-900">
+            Product Showcase Not Found
+          </h1>
+          <p className="mt-3 text-sm text-slate-600">
+            The requested product is unavailable or has not been published.
+          </p>
+          <Button asChild className="mt-7">
+            <Link to="/products">
+              <ArrowLeft className="h-4 w-4" />
+              Back to Products
+            </Link>
+          </Button>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const orderedSections = [...product.sections]
+    .filter((sec) => sec.isVisible)
+    .sort((a, b) => a.displayOrder - b.displayOrder);
+
+  const primaryImage =
+    product.images.find((img) => img.isPrimary) ?? product.images[0] ?? null;
+
+  const liveDemoLink = product.externalLinks.find(
+    (link) => link.linkType === 'live_demo',
+  );
+  const otherLinks = product.externalLinks.filter(
+    (link) => link.linkType !== 'live_demo',
+  );
+
+  const renderSection = (section: ProductContentSectionDTO): ReactNode => {
+    switch (section.sectionType) {
+      case 'overview': {
+        const hasOverviewText = Boolean(
+          product.overview || product.fullDescription,
+        );
+        const hasMeta = Boolean(
+          product.industrySegments ||
+            product.technologiesUsed ||
+            product.targetCustomers,
+        );
+        if (!hasOverviewText && !hasMeta) return null;
+
+        return (
+          <SectionContainer key={section.id} title={section.title}>
+            <div className="space-y-7">
+              <div className="space-y-4">
+                {product.overview && (
+                  <p className="text-base leading-relaxed text-slate-700">
+                    {product.overview}
+                  </p>
+                )}
+                {product.fullDescription && (
+                  <p className="text-sm leading-relaxed text-slate-600">
+                    {product.fullDescription}
+                  </p>
+                )}
+              </div>
+
+              {hasMeta && (
+                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {product.industrySegments && (
+                    <MetaBlock
+                      label="Industry & Segments"
+                      value={product.industrySegments}
+                    />
+                  )}
+                  {product.technologiesUsed && (
+                    <MetaBlock
+                      label="Capabilities & Stack"
+                      value={product.technologiesUsed}
+                    />
+                  )}
+                  {product.targetCustomers && (
+                    <MetaBlock
+                      label="Target Teams"
+                      value={product.targetCustomers}
+                    />
+                  )}
+                </dl>
+              )}
+            </div>
+          </SectionContainer>
+        );
+      }
+
+      case 'screenshots': {
+        if (product.images.length === 0) return null;
+        return (
+          <SectionContainer key={section.id} title={section.title}>
+            <div className="mx-auto w-full max-w-4xl">
+              <ScreenshotGallery
+                images={product.images}
+                productName={product.name}
+              />
+            </div>
+          </SectionContainer>
+        );
+      }
+
+      case 'problem_statement':
+      case 'solution':
+      case 'technical_capabilities':
+      case 'business_benefits': {
+        const hasChallengeSolution = Boolean(
+          product.problemStatement || product.solution,
+        );
+        const hasTechBenefits = Boolean(
+          product.technicalCapabilities || product.businessBenefits,
+        );
+        if (!hasChallengeSolution && !hasTechBenefits) return null;
+
+        return (
+          <SectionContainer key={section.id} title={section.title}>
+            <div className="space-y-5">
+              {(product.problemStatement || product.solution) && (
+                <div
+                  className={`grid items-stretch gap-3 rounded-3xl border border-slate-200 bg-white p-3 shadow-sm md:gap-4 ${
+                    product.problemStatement && product.solution
+                      ? 'md:grid-cols-[1fr_auto_1fr]'
+                      : 'md:grid-cols-1'
+                  }`}
+                >
+                  {product.problemStatement && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-5 sm:p-6">
+                      <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-800">
+                        The Challenge
+                      </span>
+                      <p className="mt-4 text-sm leading-relaxed text-slate-700">
+                        {product.problemStatement}
+                      </p>
+                    </div>
+                  )}
+                  {product.problemStatement && product.solution && (
+                    <div className="hidden items-center justify-center md:flex">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-brand-blue ring-1 ring-blue-200">
+                        <ArrowRight className="h-5 w-5" />
+                      </span>
+                    </div>
+                  )}
+                  {product.solution && (
+                    <div className="rounded-2xl border border-blue-200 bg-blue-50/80 p-5 sm:p-6">
+                      <span className="inline-flex rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-brand-blue">
+                        The Mobileum Solution
+                      </span>
+                      <p className="mt-4 text-sm leading-relaxed text-slate-800">
+                        {product.solution}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+              {(product.technicalCapabilities || product.businessBenefits) && (
+                <div className="grid gap-5 md:grid-cols-2">
+                  {product.technicalCapabilities && (
+                    <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-indigo-50 p-6 shadow-sm">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        Technical Capabilities
+                      </span>
+                      <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                        {product.technicalCapabilities}
+                      </p>
+                    </div>
+                  )}
+                  {product.businessBenefits && (
+                    <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 shadow-sm">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                        Business Benefits
+                      </span>
+                      <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                        {product.businessBenefits}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </SectionContainer>
+        );
+      }
+
+      case 'features': {
+        if (product.features.length === 0) return null;
+        return (
+          <SectionContainer key={section.id} title={section.title}>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {[...product.features]
+                .sort((a, b) => a.displayOrder - b.displayOrder)
+                .map((feature, idx) => {
+                  const Icon =
+                    (feature.iconName && FEATURE_ICONS[feature.iconName]) ||
+                    CheckCircle2;
+                  return (
+                    <motion.div
+                      key={feature.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.2 }}
+                      transition={{ duration: 0.3, delay: idx * 0.04 }}
+                      className="group rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-violet-300 hover:shadow-glow"
+                    >
+                      <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-blue to-brand-violet text-white shadow-glow transition-transform group-hover:scale-105">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <h3 className="mt-4 text-base font-semibold text-slate-900">
+                        {feature.title}
+                      </h3>
+                      {feature.description && (
+                        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                          {feature.description}
+                        </p>
+                      )}
+                    </motion.div>
+                  );
+                })}
+            </div>
+          </SectionContainer>
+        );
+      }
+
+      case 'videos': {
+        if (product.videos.length === 0) return null;
+        return (
+          <SectionContainer key={section.id} title={section.title}>
+            <VideoDemoSection videos={product.videos} />
+          </SectionContainer>
+        );
+      }
+
+      case 'use_cases': {
+        if (product.useCases.length === 0) return null;
+        return (
+          <SectionContainer key={section.id} title={section.title}>
+            <div className="grid gap-5 md:grid-cols-2">
+              {[...product.useCases]
+                .sort((a, b) => a.displayOrder - b.displayOrder)
+                .map((uc) => (
+                  <div
+                    key={uc.id}
+                    className="rounded-2xl border border-blue-200 bg-gradient-to-br from-white via-blue-50/50 to-violet-50/70 p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-card"
+                  >
+                    {uc.industrySegment && (
+                      <Badge variant="neutral" className="mb-3">
+                        {uc.industrySegment}
+                      </Badge>
+                    )}
+                    <h3 className="inline-flex rounded-lg bg-blue-50 px-3 py-1.5 text-base font-semibold text-brand-blue ring-1 ring-blue-200">
+                      {uc.title}
+                    </h3>
+                    {uc.description && (
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                        {uc.description}
+                      </p>
+                    )}
+                  </div>
+                ))}
+            </div>
+          </SectionContainer>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
+      <Navbar />
+
+      <main className="flex-1">
+        {/* Product Hero */}
+        <section className="relative isolate overflow-hidden border-b border-white/10 bg-gradient-to-br from-brand-navy via-[#0d2450] to-[#28194f] text-white">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-80"
+            style={{
+              background:
+                'radial-gradient(ellipse at 18% 18%, rgb(36 89 232 / 34%), transparent 38%), radial-gradient(ellipse at 82% 78%, rgb(103 52 214 / 32%), transparent 38%)',
+            }}
+          />
+          <img
+            src={`${import.meta.env.BASE_URL}assets/home-hero-network.svg`}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-20"
+          />
+          <div className="relative mx-auto max-w-7xl px-5 pb-12 pt-5 sm:px-8 sm:pb-16 sm:pt-7">
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                asChild
+                className="border-white/20 bg-white/10 text-white hover:border-white/35 hover:bg-white/15 hover:text-white"
+              >
+                <Link to="/products">
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  All Products
+                </Link>
+              </Button>
+
+            </div>
+
+            <div className="grid items-center gap-10 lg:grid-cols-12">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4 }}
+                className="min-w-0 space-y-5 lg:col-span-6"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={`/products?category=${encodeURIComponent(product.categorySlug)}`}
+                  >
+                    <Badge variant="default" className="hover:bg-[#DBEAFE]">
+                      <Layers className="h-3.5 w-3.5" />
+                      {product.categoryName}
+                    </Badge>
+                  </Link>
+                  <Badge
+                    variant="neutral"
+                    className="border-white/15 bg-white/10 text-blue-50"
+                  >
+                    {product.productTypeName}
+                  </Badge>
+                  {product.featured && (
+                    <Badge variant="success">
+                      <Star className="h-3 w-3 fill-emerald-600" />
+                      Featured
+                    </Badge>
+                  )}
+                </div>
+
+                <h1 className="min-w-0 break-words text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl lg:leading-[1.08]">
+                  {product.name}
+                </h1>
+
+                <p className="max-w-xl break-words text-base leading-7 text-blue-100/85 sm:text-lg sm:leading-8">
+                  {product.shortDescription}
+                </p>
+
+                {product.features.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {product.features.slice(0, 3).map((f) => (
+                      <span
+                        key={f.id}
+                        className="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-blue-50"
+                      >
+                        {f.title}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {otherLinks.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    {otherLinks.map((lnk) => (
+                      <Button
+                        key={lnk.id}
+                        variant="outline"
+                        asChild
+                        className="border-white/20 bg-white/10 text-white hover:border-white/35 hover:bg-white/15 hover:text-white"
+                      >
+                        <a
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {lnk.label}
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4, rotateX: 1, rotateY: -1 }}
+                transition={{ duration: 0.4, delay: 0.06 }}
+                className="min-w-0 lg:col-span-6"
+                style={{ perspective: 1200 }}
+              >
+                <div className="rounded-[1.6rem] border border-white/20 bg-white/10 p-2 shadow-[0_30px_90px_rgba(0,0,0,0.35)] backdrop-blur-md sm:p-3">
+                  <div className="flex h-10 items-center gap-1.5 rounded-t-xl border-b border-slate-200 bg-slate-50 px-3">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5e]" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#ffc457]" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#43c984]" />
+                    <span className="ml-3 min-w-0 flex-1 truncate rounded-md bg-white px-3 py-1 text-center text-[10px] font-medium text-slate-500">
+                      {product.name}
+                    </span>
+                  </div>
+                  <div className="relative aspect-video overflow-hidden rounded-b-xl bg-slate-200">
+                    {primaryImage && !heroImageFailed ? (
+                      <img
+                        src={primaryImage.filePath}
+                        alt={primaryImage.caption ?? `${product.name} preview`}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => setHeroImageFailed(true)}
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50 to-violet-50 px-6 text-center">
+                        <Layers className="h-9 w-9 text-brand-blue/60" />
+                        <p className="mt-3 text-sm font-medium text-slate-600">
+                          Product preview unavailable
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          </div>
+        </section>
+
+        {liveDemoLink && (
+          <div className="sticky top-16 z-30 border-b border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-2.5 sm:px-8">
+              <p className="min-w-0 truncate text-sm font-semibold text-slate-800">
+                {product.name}
+              </p>
+              <Button
+                asChild
+                size="sm"
+                className="shrink-0 bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-blue-500/30 ring-2 ring-cyan-300/50 hover:from-cyan-400 hover:to-blue-500 hover:text-white"
+              >
+                <a
+                  href={liveDemoLink.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Live Website
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Dynamic Ordered Content Sections */}
+        <div className="mx-auto max-w-7xl divide-y divide-slate-200 px-5 sm:px-8">
+          {orderedSections.map(renderSection)}
+        </div>
+
+        {/* Previous / Next Product Navigation */}
+        <section className="border-t border-slate-200 bg-white py-10">
+          <div className="mx-auto grid max-w-7xl gap-4 px-5 sm:grid-cols-2 sm:px-8">
+            {previous ? (
+              <Link
+                to={`/products/${previous.slug}`}
+                className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 transition-colors hover:border-[#93C5FD] hover:bg-[#EFF6FF]"
+              >
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                    <ArrowLeft className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                    Previous Product
+                  </span>
+                  <p className="mt-1 truncate text-base font-semibold text-slate-900 group-hover:text-[#1D4ED8]">
+                    {previous.name}
+                  </p>
+                </div>
+              </Link>
+            ) : (
+              <div />
+            )}
+
+            {next ? (
+              <Link
+                to={`/products/${next.slug}`}
+                className="group relative flex items-center justify-between overflow-hidden rounded-2xl border border-blue-500 bg-gradient-to-r from-blue-700 via-indigo-700 to-violet-700 p-5 text-right text-white shadow-lg shadow-blue-950/15 transition-all hover:-translate-y-0.5 hover:shadow-xl sm:justify-end"
+              >
+                <div className="relative z-10 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-100">
+                    Next Product
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                  <p className="mt-1 truncate text-base font-semibold text-white">
+                    {next.name}
+                  </p>
+                </div>
+                <span className="relative z-10 ml-4 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30 transition-transform group-hover:translate-x-1">
+                  <ArrowRight className="h-5 w-5" />
+                </span>
+              </Link>
+            ) : null}
+          </div>
+        </section>
+
+        {/* Related Products */}
+        {related.length > 0 && (
+          <section className="border-t border-slate-200 py-14">
+            <div className="mx-auto max-w-7xl px-5 sm:px-8">
+              <div className="mb-8 flex items-end justify-between gap-4">
+                <h2 className="text-2xl font-semibold text-slate-900">
+                  Related Products
+                </h2>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link to="/products">View All Products</Link>
+                </Button>
+              </div>
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {related.map((item, idx) => (
+                  <ProductCard key={item.id} product={item} index={idx} />
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
+
+function SectionContainer({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.35 }}
+      className="py-12 sm:py-16"
+    >
+      <div className="mb-7">
+        <h2 className="text-3xl font-semibold tracking-tight text-brand-navy sm:text-4xl">
+          {title}
+        </h2>
+        <div className="mt-4 h-1 w-14 rounded-full bg-gradient-to-r from-brand-blue to-brand-cyan" />
+      </div>
+      {children}
+    </motion.section>
+  );
+}
+
+function MetaBlock({ label, value }: { label: string; value: string }) {
+  const points = value
+    .split(/[\n;•]+|\.\s+(?=[A-Z][a-z])/g)
+    .map((point) => point.trim().replace(/[.;]+$/, ''))
+    .filter(Boolean);
+
+  return (
+    <div className="rounded-2xl border border-cyan-100 bg-gradient-to-br from-cyan-50 via-white to-blue-50 p-5 shadow-sm">
+      <dt className="text-xs font-semibold uppercase tracking-wider text-brand-blue">
+        {label}
+      </dt>
+      <dd className="mt-3">
+        <ul className="space-y-2 text-sm leading-relaxed text-slate-700">
+          {points.map((point, index) => (
+            <li key={`${label}-${index}`} className="flex gap-2">
+              <span
+                aria-hidden="true"
+                className="mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-blue"
+              />
+              <span>{point}</span>
+            </li>
+          ))}
+        </ul>
+      </dd>
+    </div>
+  );
+}

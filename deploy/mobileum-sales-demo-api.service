@@ -1,0 +1,19 @@
+[Unit]
+Description=Mobileum Sales Demo Portal API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=roamware
+WorkingDirectory=/home/roamware/sales-demo-portal-main/sales-demo-portal-main
+Environment=NODE_ENV=production
+Environment=PORT=4023
+Environment=HOST=127.0.0.1
+Environment=PUBLIC_BASE_PATH=/sales-demo
+Environment=CORS_ORIGIN=http://localhost:5173,http://localhost:5174,http://10.10.51.76
+ExecStart=/usr/bin/node apps/api/dist/server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
