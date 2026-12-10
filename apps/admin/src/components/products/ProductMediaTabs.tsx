@@ -264,6 +264,7 @@ interface VideosTabProps {
   videos: ProductVideoDTO[];
   readOnly: boolean;
   onVideosChange: (next: ProductVideoDTO[]) => void;
+  onDeleteVideo: (videoId: string) => Promise<boolean>;
   onUploadVideo: (file: File, meta: { title: string; description: string; thumbnailFile: File | null }) => Promise<void>;
   uploadProgress: number | null;
   onValidationError: (msg: string) => void;
@@ -273,6 +274,7 @@ export function VideosTab({
   videos,
   readOnly,
   onVideosChange,
+  onDeleteVideo,
   onUploadVideo,
   uploadProgress,
   onValidationError,
@@ -283,6 +285,7 @@ export function VideosTab({
   const [description, setDescription] = useState('');
   const [previewVideo, setPreviewVideo] = useState<ProductVideoDTO | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const handleVideoPick = (file: File | null) => {
     if (!file) return;
@@ -328,6 +331,18 @@ export function VideosTab({
     if (!item) return;
     copy.splice(target, 0, item);
     onVideosChange(copy.map((v, i) => ({ ...v, displayOrder: i + 1 })));
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteId || deleting) return;
+    setDeleting(true);
+    try {
+      if (await onDeleteVideo(deleteId)) {
+        setDeleteId(null);
+      }
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -530,12 +545,8 @@ export function VideosTab({
         description="This removes the video from the product."
         confirmLabel="Remove"
         destructive
-        onConfirm={() => {
-          if (deleteId) {
-            onVideosChange(videos.filter((v) => v.id !== deleteId));
-            setDeleteId(null);
-          }
-        }}
+        loading={deleting}
+        onConfirm={() => void handleDeleteConfirm()}
       />
     </div>
   );

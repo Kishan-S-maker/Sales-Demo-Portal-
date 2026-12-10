@@ -380,6 +380,26 @@ export function ProductEditorPage() {
     }
   };
 
+  const handleVideoDelete = async (videoId: string): Promise<boolean> => {
+    if (mode === 'ui_preview') {
+      setVideos((prev) => prev.filter((video) => video.id !== videoId));
+      return true;
+    }
+
+    const res = await adminApi.deleteMedia(videoId);
+    if (!res.ok) {
+      setFeedback({
+        type: res.awaitingBackend ? 'warning' : 'error',
+        message: res.error ?? 'Unable to delete demonstration video.',
+      });
+      return false;
+    }
+
+    setVideos((prev) => prev.filter((video) => video.id !== videoId));
+    setFeedback({ type: 'info', message: 'Demonstration video deleted.' });
+    return true;
+  };
+
   const moveSection = (idx: number, dir: -1 | 1) => {
     const target = idx + dir;
     if (target < 0 || target >= sections.length) return;
@@ -789,6 +809,7 @@ export function ProductEditorPage() {
               videos={videos}
               readOnly={readOnly}
               onVideosChange={setVideos}
+              onDeleteVideo={handleVideoDelete}
               onUploadVideo={handleVideoUpload}
               uploadProgress={uploadProgress}
               onValidationError={(msg) => setFeedback({ type: 'error', message: msg })}
