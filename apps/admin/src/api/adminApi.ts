@@ -21,7 +21,9 @@ export interface ApiResult<T> {
   awaitingBackend?: boolean;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+  (import.meta.env.PROD ? '/sales-demo/api' : '/api');
 
 // In-memory CSRF token tied to the active HttpOnly session (never persisted to localStorage)
 let activeCsrfToken: string | null = null;

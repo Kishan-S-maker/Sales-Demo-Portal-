@@ -32,7 +32,11 @@ export interface ProductAdjacentResult {
   related: ProductSummaryDTO[];
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+  (import.meta.env.PROD
+    ? `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api`
+    : '/api');
 
 async function fetchPublicJson<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}/public${path}`);
