@@ -52,10 +52,28 @@ const FEATURE_ICONS: Record<string, typeof ShieldCheck> = {
   Cpu,
 };
 
+type ProductDetailTab =
+  | 'overview'
+  | 'screenshots'
+  | 'problem_solution'
+  | 'features'
+  | 'videos'
+  | 'use_cases';
+
+const PRODUCT_DETAIL_TABS: Array<{ id: ProductDetailTab; label: string }> = [
+  { id: 'overview', label: 'Product Overview' },
+  { id: 'screenshots', label: 'Screenshot Gallery' },
+  { id: 'problem_solution', label: 'Problem & Solution' },
+  { id: 'features', label: 'Key Features' },
+  { id: 'videos', label: 'Demonstration Videos' },
+  { id: 'use_cases', label: 'Use Cases' },
+];
+
 export function ProductDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
 
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<ProductDetailTab>('overview');
   const [product, setProduct] = useState<ProductDetailDTO | null>(null);
   const [previous, setPrevious] = useState<ProductSummaryDTO | null>(null);
   const [next, setNext] = useState<ProductSummaryDTO | null>(null);
@@ -64,6 +82,7 @@ export function ProductDetailPage() {
 
   useEffect(() => {
     setHeroImageFailed(false);
+    setActiveTab('overview');
   }, [slug]);
 
   useEffect(() => {
@@ -377,6 +396,33 @@ export function ProductDetailPage() {
     }
   };
 
+  const sectionsByTab: Record<ProductDetailTab, ProductContentSectionDTO[]> = {
+    overview: orderedSections.filter((section) => section.sectionType === 'overview'),
+    screenshots: orderedSections.filter((section) => section.sectionType === 'screenshots'),
+    problem_solution: orderedSections
+      .filter((section) =>
+        [
+          'problem_statement',
+          'solution',
+          'technical_capabilities',
+          'business_benefits',
+        ].includes(section.sectionType),
+      )
+      .slice(0, 1),
+    features: orderedSections.filter((section) => section.sectionType === 'features'),
+    videos: orderedSections.filter((section) => section.sectionType === 'videos'),
+    use_cases: orderedSections.filter((section) => section.sectionType === 'use_cases'),
+  };
+  const activeSectionContent = sectionsByTab[activeTab].map(renderSection);
+  const emptyTabMessages: Record<ProductDetailTab, string> = {
+    overview: 'No product overview is available yet.',
+    screenshots: 'No screenshots are available yet.',
+    problem_solution: 'No problem and solution details are available yet.',
+    features: 'No key features are available yet.',
+    videos: 'No demonstration videos are available yet.',
+    use_cases: 'No use cases are available yet.',
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
       <Navbar />
@@ -555,10 +601,81 @@ export function ProductDetailPage() {
           </div>
         )}
 
-        {/* Dynamic Ordered Content Sections */}
-        <div className="mx-auto max-w-7xl divide-y divide-slate-200 px-5 sm:px-8">
-          {orderedSections.map(renderSection)}
-        </div>
+        <section
+          className="mx-auto max-w-7xl px-5 pb-12 pt-7 sm:px-8 sm:pt-9"
+          aria-label="Product details"
+        >
+          <div
+            role="tablist"
+            aria-label="Product detail sections"
+            aria-orientation="horizontal"
+            className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"
+          >
+            {PRODUCT_DETAIL_TABS.map((tab, index) => (
+              <button
+                key={tab.id}
+                id={`product-detail-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                aria-controls="product-detail-panel"
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => {
+                  let targetIndex = index;
+                  if (event.key === 'ArrowRight') {
+                    targetIndex = (index + 1) % PRODUCT_DETAIL_TABS.length;
+                  } else if (event.key === 'ArrowLeft') {
+                    targetIndex =
+                      (index - 1 + PRODUCT_DETAIL_TABS.length) %
+                      PRODUCT_DETAIL_TABS.length;
+                  } else if (event.key === 'Home') {
+                    targetIndex = 0;
+                  } else if (event.key === 'End') {
+                    targetIndex = PRODUCT_DETAIL_TABS.length - 1;
+                  } else {
+                    return;
+                  }
+                  event.preventDefault();
+                  const targetTab = PRODUCT_DETAIL_TABS[targetIndex];
+                  if (targetTab) {
+                    setActiveTab(targetTab.id);
+                    document
+                      .getElementById(`product-detail-tab-${targetTab.id}`)
+                      ?.focus();
+                  }
+                }}
+                className={`shrink-0 rounded-xl border px-3.5 py-2.5 text-xs font-medium transition-colors sm:px-4 ${
+                  activeTab === tab.id
+                    ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                    : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            id="product-detail-panel"
+            role="tabpanel"
+            aria-labelledby={`product-detail-tab-${activeTab}`}
+            tabIndex={0}
+            className="mt-5 min-h-56 rounded-2xl border border-slate-200 bg-white px-5 py-2 shadow-sm sm:px-8"
+          >
+            {activeSectionContent.some(Boolean) ? (
+              <div className="divide-y divide-slate-200">
+                {activeSectionContent}
+              </div>
+            ) : (
+              <div className="flex min-h-56 items-center justify-center px-6 text-center">
+                <p className="max-w-md text-sm leading-relaxed text-slate-600">
+                  {emptyTabMessages[activeTab]}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* Previous / Next Product Navigation */}
         <section className="border-t border-slate-200 bg-white py-10">
