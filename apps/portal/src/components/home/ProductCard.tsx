@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Layers, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ProductSummaryDTO } from '@mobileum/shared';
+import { CategoryIcon } from '@/components/CategoryIcon';
 
 interface ProductCardProps {
   product: ProductSummaryDTO;
@@ -64,7 +65,10 @@ export function ProductCard({
 
           <div className="absolute left-4 top-4 flex max-w-[calc(100%-2rem)] flex-wrap gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-md">
-              <Layers className="h-3 w-3 text-blue-600" aria-hidden="true" />
+              <CategoryIcon
+                iconPath={product.categoryIconPath}
+                className="h-3 w-3 text-blue-600"
+              />
               <span className="truncate">{product.categoryName}</span>
             </span>
           </div>

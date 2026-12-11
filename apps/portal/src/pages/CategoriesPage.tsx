@@ -16,6 +16,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { CategoryDTO } from '@mobileum/shared';
 import { catalogueApi } from '@/api/catalogueApi';
+import { CategoryIcon as CategoryLogo } from '@/components/CategoryIcon';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
 import { Badge } from '@/components/ui/badge';
@@ -237,10 +238,10 @@ export function CategoriesPage() {
                           <div
                             className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl border ${visual.iconTile}`}
                           >
-                            <CategoryIcon
+                            <CategoryLogo
+                              iconPath={category.iconPath}
+                              fallbackIcon={CategoryIcon}
                               className="h-6 w-6"
-                              strokeWidth={1.8}
-                              aria-hidden="true"
                             />
                           </div>
                           <div className="flex flex-wrap items-center justify-end gap-2">

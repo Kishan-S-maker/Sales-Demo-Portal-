@@ -61,6 +61,8 @@ export function CategoriesPage() {
   const [catOrder, setCatOrder] = useState(1);
   const [catIconPreview, setCatIconPreview] = useState<string | null>(null);
   const [catIconFile, setCatIconFile] = useState<File | null>(null);
+  const [catIconPreviewFailed, setCatIconPreviewFailed] = useState(false);
+  const [failedIconPaths, setFailedIconPaths] = useState<string[]>([]);
   const [catError, setCatError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CategoryDTO | null>(null);
 
@@ -106,6 +108,7 @@ export function CategoriesPage() {
     setCatOrder(categories.length + 1);
     setCatIconPreview(null);
     setCatIconFile(null);
+    setCatIconPreviewFailed(false);
     setCatError(null);
     setCatModalOpen(true);
   };
@@ -118,6 +121,7 @@ export function CategoriesPage() {
     setCatOrder(cat.displayOrder);
     setCatIconPreview(cat.iconPath);
     setCatIconFile(null);
+    setCatIconPreviewFailed(false);
     setCatError(null);
     setCatModalOpen(true);
   };
@@ -139,7 +143,6 @@ export function CategoriesPage() {
       ? await adminApi.updateCategory(editingCat.id, parsed.data)
       : await adminApi.createCategory(parsed.data);
 
-    setCatModalOpen(false);
     if (!res.ok) {
       setFeedback({
         type: res.awaitingBackend ? 'warning' : 'error',
@@ -150,19 +153,31 @@ export function CategoriesPage() {
 
     if (res.data?.category) {
       let savedCat = res.data.category;
+      const updateCategoryList = (category: CategoryDTO) => {
+        if (editingCat) {
+          setCategories((prev) =>
+            prev.map((item) => (item.id === editingCat.id ? category : item)),
+          );
+        } else {
+          setCategories((prev) => [...prev, category]);
+        }
+      };
       if (catIconFile) {
         const iconRes = await adminApi.uploadCategoryIcon(savedCat.id, catIconFile);
         if (iconRes.ok && iconRes.data?.filePath) {
           savedCat = { ...savedCat, iconPath: iconRes.data.filePath };
+        } else {
+          updateCategoryList(savedCat);
+          setEditingCat(savedCat);
+          setFeedback({
+            type: iconRes.awaitingBackend ? 'warning' : 'error',
+            message: iconRes.error ?? 'Category saved, but its logo upload failed.',
+          });
+          return;
         }
       }
-      if (editingCat) {
-        setCategories((prev) =>
-          prev.map((c) => (c.id === editingCat.id ? savedCat : c)),
-        );
-      } else {
-        setCategories((prev) => [...prev, savedCat]);
-      }
+      updateCategoryList(savedCat);
+      setCatModalOpen(false);
     }
   };
 
@@ -307,8 +322,20 @@ export function CategoriesPage() {
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]">
-                            {cat.iconPath ? (
-                              <img src={cat.iconPath} alt="" className="h-5 w-5 object-contain" />
+                            {cat.iconPath && !failedIconPaths.includes(cat.iconPath) ? (
+                              <img
+                                key={cat.iconPath}
+                                src={cat.iconPath}
+                                alt=""
+                                onError={() =>
+                                  setFailedIconPaths((current) =>
+                                    current.includes(cat.iconPath ?? '')
+                                      ? current
+                                      : [...current, cat.iconPath ?? ''],
+                                  )
+                                }
+                                className="h-5 w-5 object-contain"
+                              />
                             ) : (
                               <FolderKanban className="h-4 w-4" />
                             )}
@@ -484,12 +511,21 @@ export function CategoriesPage() {
                     if (f) {
                       setCatIconFile(f);
                       setCatIconPreview(URL.createObjectURL(f));
+                      setCatIconPreviewFailed(false);
                     }
                   }}
                   className="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-[#EFF6FF] file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-[#1D4ED8]"
                 />
-                {catIconPreview && (
-                  <img src={catIconPreview} alt="Icon" className="h-8 w-8 rounded object-contain" />
+                {catIconPreview && !catIconPreviewFailed ? (
+                  <img
+                    key={catIconPreview}
+                    src={catIconPreview}
+                    alt="Category icon preview"
+                    onError={() => setCatIconPreviewFailed(true)}
+                    className="h-8 w-8 rounded object-contain"
+                  />
+                ) : (
+                  <FolderKanban className="h-8 w-8 text-slate-400" />
                 )}
               </div>
             </div>

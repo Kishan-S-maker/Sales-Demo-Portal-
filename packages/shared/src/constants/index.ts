@@ -117,10 +117,23 @@ export const SECTION_TYPES = [
   'integrations',
   'screenshots',
   'videos',
+  'how_to_use',
   'custom',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
+
+export const PRODUCT_DETAIL_TABS = [
+  { id: 'overview', label: 'Product Overview', sectionType: 'overview' },
+  { id: 'problem_solution', label: 'Problem & Solution', sectionType: 'problem_statement' },
+  { id: 'screenshots', label: 'Screenshot Gallery', sectionType: 'screenshots' },
+  { id: 'features', label: 'Key Features', sectionType: 'features' },
+  { id: 'videos', label: 'Demonstration Videos', sectionType: 'videos' },
+  { id: 'how_to_use', label: 'How to Use', sectionType: 'how_to_use' },
+  { id: 'use_cases', label: 'Use Cases', sectionType: 'use_cases' },
+] as const;
+
+export type ProductDetailTabId = (typeof PRODUCT_DETAIL_TABS)[number]['id'];
 
 export const EXTERNAL_LINK_TYPES = [
   'live_demo',

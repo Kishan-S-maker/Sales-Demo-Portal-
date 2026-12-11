@@ -151,6 +151,55 @@ adminMediaRouter.get(
 );
 
 adminMediaRouter.post(
+  '/products/:id/how-to-use-image',
+  requirePermission('media:upload'),
+  uploadImageMulter.single('file'),
+  async (req, res, next) => {
+    const file = req.file;
+    let finalPath: string | null = null;
+    try {
+      const productId = String(req.params.id ?? '');
+      if (!UUID_REGEX.test(productId) || !file) {
+        safeUnlink(file?.path);
+        res.status(400).json({ error: 'Valid product ID and image file required' });
+        return;
+      }
+
+      const pool = requirePool();
+      const product = await pool.query<{ id: string }>(
+        `SELECT id FROM products WHERE id = $1 LIMIT 1`,
+        [productId],
+      );
+      if (product.rows.length === 0) {
+        safeUnlink(file.path);
+        res.status(404).json({ error: 'Product not found' });
+        return;
+      }
+
+      const signature = inspectFileSignature(file.path);
+      if (!signature || signature.kind !== 'image') {
+        safeUnlink(file.path);
+        res.status(400).json({ error: 'Invalid walkthrough image format' });
+        return;
+      }
+
+      const safeName = `${crypto.randomUUID()}-${sanitizeBaseName(file.originalname)}.${signature.ext}`;
+      const destDir = getProductMediaDir(productId, 'how-to-use');
+      finalPath = path.join(destDir, safeName);
+      fs.renameSync(file.path, finalPath);
+
+      res.status(201).json({
+        filePath: `/api/media/products/${productId.toLowerCase()}/how-to-use/${safeName}`,
+      });
+    } catch (err) {
+      safeUnlink(file?.path);
+      safeUnlink(finalPath);
+      next(err);
+    }
+  },
+);
+
+adminMediaRouter.post(
   '/products/:id/images',
   requirePermission('media:upload'),
   uploadImageMulter.array('images', 12),
@@ -648,7 +697,7 @@ publicMediaRouter.get('/products/:productId/:kind/:filename', async (req, res, n
       res.status(400).json({ error: 'Invalid product ID' });
       return;
     }
-    if (!['images', 'videos', 'thumbnails'].includes(kind)) {
+    if (!['images', 'videos', 'thumbnails', 'how-to-use'].includes(kind)) {
       res.status(400).json({ error: 'Invalid media kind' });
       return;
     }

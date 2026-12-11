@@ -19,6 +19,7 @@ import {
   catalogueApi,
   type ProductSortOption,
 } from '@/api/catalogueApi';
+import { CategoryIcon } from '@/components/CategoryIcon';
 import { ProductCard, ProductCardSkeleton } from '@/components/home/ProductCard';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
@@ -126,6 +127,7 @@ export function ProductsPage() {
     selectedCategory === 'all'
       ? null
       : categories.find((c) => c.slug === selectedCategory)?.name ?? null;
+  const activeCategory = categories.find((c) => c.slug === selectedCategory);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F3F6FC] text-slate-900">
@@ -180,7 +182,7 @@ export function ProductsPage() {
               </span>
             </div>
             <div className="grid gap-3 lg:grid-cols-12">
-              <div className="relative lg:col-span-5">
+              <div className="relative lg:col-span-3">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
@@ -195,6 +197,29 @@ export function ProductsPage() {
               </div>
 
               <div className="relative lg:col-span-3">
+                <CategoryIcon
+                  iconPath={activeCategory?.iconPath}
+                  fallbackIcon={Filter}
+                  className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400"
+                />
+                <select
+                  value={selectedCategory}
+                  onChange={(e) =>
+                    updateParams({ category: e.target.value, page: null })
+                  }
+                  aria-label="Filter by category"
+                  className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/80 pl-10 pr-8 text-sm text-slate-900 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                >
+                  <option value="all">All Categories</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.slug}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative lg:col-span-2">
                 <Filter className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <select
                   value={selectedType}

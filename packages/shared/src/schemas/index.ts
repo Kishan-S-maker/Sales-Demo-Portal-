@@ -46,6 +46,29 @@ export const contentSectionInputSchema = z.object({
   displayOrder: z.number().int().min(0).default(0),
 });
 
+export const productWalkthroughStepInputSchema = z.object({
+  title: z.string().trim().min(1).max(180),
+  description: z.string().trim().min(1).max(4000),
+  imagePath: z.string().trim().max(2048).nullable().optional(),
+  tip: z.string().trim().max(2000).nullable().optional(),
+  role: z.string().trim().max(120).nullable().optional(),
+});
+
+export const productWalkthroughInputSchema = z.object({
+  accessUrl: z
+    .string()
+    .trim()
+    .max(2000)
+    .url()
+    .refine((url) => url.startsWith('https://') || url.startsWith('http://'), {
+      message: 'Access URL must use http or https',
+    })
+    .nullable()
+    .optional(),
+  prerequisites: z.string().trim().max(4000).nullable().optional(),
+  steps: z.array(productWalkthroughStepInputSchema).max(50).default([]),
+});
+
 export const productInputSchema = z.object({
   name: z.string().trim().min(2).max(160),
   slug: slugSchema,

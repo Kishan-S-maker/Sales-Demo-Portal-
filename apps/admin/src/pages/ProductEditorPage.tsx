@@ -8,22 +8,28 @@ import {
   CheckCircle2,
   Eye,
   Globe,
+  ImagePlus,
   Plus,
   Save,
   Trash2,
 } from 'lucide-react';
 import {
+  ALLOWED_IMAGE_MIME_TYPES,
   EXTERNAL_LINK_TYPES,
+  PRODUCT_DETAIL_TABS,
   productInputSchema,
   type CategoryDTO,
   type ExternalLinkType,
   type ProductContentSectionDTO,
+  type ProductDetailTabId,
   type ProductExternalLinkDTO,
   type ProductFeatureDTO,
   type ProductImageDTO,
   type ProductTypeDTO,
   type ProductUseCaseDTO,
   type ProductVideoDTO,
+  type ProductWalkthroughDTO,
+  type ProductWalkthroughStepDTO,
 } from '@mobileum/shared';
 import { adminApi } from '@/api/adminApi';
 import { ApiStatusBanner, type StatusFeedback } from '@/components/ApiStatusBanner';
@@ -42,23 +48,11 @@ import {
   PREVIEW_PRODUCT_TYPES,
 } from '@/data/adminPreviewData';
 
-type EditorTab =
-  | 'basic'
-  | 'overview'
-  | 'screenshots'
-  | 'videos'
-  | 'features'
-  | 'use_cases'
-  | 'links'
-  | 'publishing';
+type EditorTab = 'basic' | ProductDetailTabId | 'links' | 'publishing';
 
 const TABS: Array<{ id: EditorTab; label: string }> = [
   { id: 'basic', label: 'Basic Info' },
-  { id: 'overview', label: 'Product Overview' },
-  { id: 'screenshots', label: 'Screenshots' },
-  { id: 'videos', label: 'Demo Videos' },
-  { id: 'features', label: 'Features' },
-  { id: 'use_cases', label: 'Use Cases' },
+  ...PRODUCT_DETAIL_TABS,
   { id: 'links', label: 'External Links' },
   { id: 'publishing', label: 'Layout & Publishing' },
 ];
@@ -71,14 +65,23 @@ function slugify(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-const DEFAULT_SECTIONS: ProductContentSectionDTO[] = [
-  { id: 'sec-1', sectionKey: 'overview', sectionType: 'overview', title: 'Product Overview', contentJson: {}, isVisible: true, displayOrder: 1 },
-  { id: 'sec-2', sectionKey: 'screenshots', sectionType: 'screenshots', title: 'Screenshot Gallery', contentJson: {}, isVisible: true, displayOrder: 2 },
-  { id: 'sec-3', sectionKey: 'problem_statement', sectionType: 'problem_statement', title: 'Problem & Solution', contentJson: {}, isVisible: true, displayOrder: 3 },
-  { id: 'sec-4', sectionKey: 'features', sectionType: 'features', title: 'Key Features', contentJson: {}, isVisible: true, displayOrder: 4 },
-  { id: 'sec-5', sectionKey: 'videos', sectionType: 'videos', title: 'Demonstration Videos', contentJson: {}, isVisible: true, displayOrder: 5 },
-  { id: 'sec-6', sectionKey: 'use_cases', sectionType: 'use_cases', title: 'Use Cases', contentJson: {}, isVisible: true, displayOrder: 6 },
-];
+const DEFAULT_SECTIONS: ProductContentSectionDTO[] = PRODUCT_DETAIL_TABS.map(
+  (tab, index) => ({
+    id: `sec-${index + 1}`,
+    sectionKey: tab.id,
+    sectionType: tab.sectionType,
+    title: tab.label,
+    contentJson: {},
+    isVisible: true,
+    displayOrder: index + 1,
+  }),
+);
+
+const EMPTY_WALKTHROUGH: ProductWalkthroughDTO = {
+  accessUrl: null,
+  prerequisites: null,
+  steps: [],
+};
 
 export function ProductEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -129,6 +132,7 @@ export function ProductEditorPage() {
   const [videosToDelete, setVideosToDelete] = useState<string[]>([]);
   const [features, setFeatures] = useState<ProductFeatureDTO[]>([]);
   const [useCases, setUseCases] = useState<ProductUseCaseDTO[]>([]);
+  const [howToUse, setHowToUse] = useState<ProductWalkthroughDTO>(EMPTY_WALKTHROUGH);
   const [externalLinks, setExternalLinks] = useState<ProductExternalLinkDTO[]>([]);
   const [sections, setSections] = useState<ProductContentSectionDTO[]>(DEFAULT_SECTIONS);
 
@@ -187,8 +191,34 @@ export function ProductEditorPage() {
         setVideosToDelete([]);
         setFeatures(loaded.features);
         setUseCases(loaded.useCases);
+        setHowToUse(loaded.howToUse ?? EMPTY_WALKTHROUGH);
         setExternalLinks(loaded.externalLinks);
-        setSections(loaded.sections.length > 0 ? loaded.sections : DEFAULT_SECTIONS);
+        const remainingSections = [...(loaded.sections ?? [])];
+        const orderedSections = DEFAULT_SECTIONS.map((section, index) => {
+          const existingIndex = remainingSections.findIndex(
+            (item) =>
+              item.sectionKey === section.sectionKey ||
+              (section.sectionKey === 'problem_solution' &&
+                item.sectionType === 'problem_statement'),
+          );
+          const existing = existingIndex >= 0
+            ? remainingSections.splice(existingIndex, 1)[0]
+            : undefined;
+          return {
+            ...section,
+            ...existing,
+            sectionKey: section.sectionKey,
+            sectionType: section.sectionType,
+            displayOrder: index + 1,
+          };
+        });
+        setSections([
+          ...orderedSections,
+          ...remainingSections.map((section, index) => ({
+            ...section,
+            displayOrder: orderedSections.length + index + 1,
+          })),
+        ]);
       }
     };
     void load();
@@ -247,10 +277,33 @@ export function ProductEditorPage() {
   const buildPayload = () => {
     const validated = validateProductForm();
     if (!validated) return null;
+    if (
+      howToUse.steps.some(
+        (step) => !step.title.trim() || !step.description.trim(),
+      )
+    ) {
+      setActiveTab('how_to_use');
+      setFeedback({
+        type: 'error',
+        message: 'Every How to Use step needs a title and description.',
+      });
+      return null;
+    }
     return {
       ...validated,
       features,
       useCases,
+      howToUse: {
+        accessUrl: howToUse.accessUrl?.trim() || null,
+        prerequisites: howToUse.prerequisites?.trim() || null,
+        steps: howToUse.steps.map((step) => ({
+          title: step.title.trim(),
+          description: step.description.trim(),
+          imagePath: step.imagePath,
+          tip: step.tip?.trim() || null,
+          role: step.role?.trim() || null,
+        })),
+      },
       externalLinks,
       sections,
       imagesOrder: images.map((img, i) => ({
@@ -347,6 +400,77 @@ export function ProductEditorPage() {
       setImages((prev) => [...prev, ...res.data!.images]);
       setFeedback({ type: 'info', message: 'Screenshots uploaded to persistent storage.' });
     }
+  };
+
+  const updateWalkthroughStep = (
+    stepId: string,
+    updates: Partial<ProductWalkthroughStepDTO>,
+  ) => {
+    setHowToUse((current) => ({
+      ...current,
+      steps: current.steps.map((step) =>
+        step.id === stepId ? { ...step, ...updates } : step,
+      ),
+    }));
+  };
+
+  const moveWalkthroughStep = (index: number, direction: -1 | 1) => {
+    setHowToUse((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.steps.length) return current;
+      const steps = [...current.steps];
+      const [step] = steps.splice(index, 1);
+      if (!step) return current;
+      steps.splice(target, 0, step);
+      return {
+        ...current,
+        steps: steps.map((item, stepIndex) => ({
+          ...item,
+          displayOrder: stepIndex + 1,
+        })),
+      };
+    });
+  };
+
+  const handleWalkthroughImageUpload = async (
+    stepId: string,
+    file: File | undefined,
+  ) => {
+    if (!file || readOnly) return;
+    if (!ALLOWED_IMAGE_MIME_TYPES.includes(file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number])) {
+      setFeedback({ type: 'error', message: 'Choose a PNG, JPG, JPEG, or WebP image.' });
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setFeedback({ type: 'error', message: 'Walkthrough images must be 15 MB or smaller.' });
+      return;
+    }
+    if (isNew) {
+      setFeedback({
+        type: 'warning',
+        message: 'Save the draft product first before uploading walkthrough images.',
+      });
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    setUploadProgress(5);
+    const res = await adminApi.uploadProductWalkthroughImage(id!, formData, (pct) =>
+      setUploadProgress(pct),
+    );
+    setUploadProgress(null);
+
+    if (!res.ok || !res.data?.filePath) {
+      setFeedback({
+        type: res.awaitingBackend ? 'warning' : 'error',
+        message: res.error ?? 'Walkthrough image upload failed.',
+      });
+      return;
+    }
+
+    updateWalkthroughStep(stepId, { imagePath: res.data.filePath });
+    setFeedback({ type: 'info', message: 'Walkthrough image uploaded.' });
   };
 
   const handleVideoUpload = async (
@@ -724,6 +848,38 @@ export function ProductEditorPage() {
                 />
               </div>
               <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">Industry Segments</label>
+                <Input
+                  value={industrySegments}
+                  disabled={readOnly}
+                  onChange={(e) => setIndustrySegments(e.target.value)}
+                  placeholder="e.g. MNOs, Wholesale Carriers"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">Technologies Used</label>
+                <Input
+                  value={technologiesUsed}
+                  disabled={readOnly}
+                  onChange={(e) => setTechnologiesUsed(e.target.value)}
+                  placeholder="e.g. Real-Time Analytics, SIP"
+                />
+              </div>
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="text-xs font-medium text-slate-700">Target Customers / Teams</label>
+                <Input
+                  value={targetCustomers}
+                  disabled={readOnly}
+                  onChange={(e) => setTargetCustomers(e.target.value)}
+                  placeholder="e.g. Roaming Operations, Security Teams"
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'problem_solution' && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <div className="space-y-1.5">
                 <label className="text-xs font-medium text-slate-700">Problem Statement</label>
                 <Textarea
                   value={problemStatement}
@@ -759,33 +915,6 @@ export function ProductEditorPage() {
                   placeholder="Measurable business value..."
                 />
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700">Industry Segments</label>
-                <Input
-                  value={industrySegments}
-                  disabled={readOnly}
-                  onChange={(e) => setIndustrySegments(e.target.value)}
-                  placeholder="e.g. MNOs, Wholesale Carriers"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700">Technologies Used</label>
-                <Input
-                  value={technologiesUsed}
-                  disabled={readOnly}
-                  onChange={(e) => setTechnologiesUsed(e.target.value)}
-                  placeholder="e.g. Real-Time Analytics, SIP"
-                />
-              </div>
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-xs font-medium text-slate-700">Target Customers / Teams</label>
-                <Input
-                  value={targetCustomers}
-                  disabled={readOnly}
-                  onChange={(e) => setTargetCustomers(e.target.value)}
-                  placeholder="e.g. Roaming Operations, Security Teams"
-                />
-              </div>
             </div>
           )}
 
@@ -811,6 +940,245 @@ export function ProductEditorPage() {
               uploadProgress={uploadProgress}
               onValidationError={(msg) => setFeedback({ type: 'error', message: msg })}
             />
+          )}
+
+          {activeTab === 'how_to_use' && (
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Before you start</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Add optional access details and prerequisites shown before the walkthrough.
+                </p>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">Access URL</label>
+                    <Input
+                      type="url"
+                      value={howToUse.accessUrl ?? ''}
+                      disabled={readOnly}
+                      onChange={(event) =>
+                        setHowToUse((current) => ({
+                          ...current,
+                          accessUrl: event.target.value,
+                        }))
+                      }
+                      placeholder="https://demo.example.com"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">Prerequisites</label>
+                    <Textarea
+                      value={howToUse.prerequisites ?? ''}
+                      disabled={readOnly}
+                      onChange={(event) =>
+                        setHowToUse((current) => ({
+                          ...current,
+                          prerequisites: event.target.value,
+                        }))
+                      }
+                      placeholder="Accounts, permissions, or setup needed before starting..."
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Walkthrough steps</h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Add clear instructions in the order a first-time user should follow.
+                  </p>
+                </div>
+                {!readOnly && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      setHowToUse((current) => ({
+                        ...current,
+                        steps: [
+                          ...current.steps,
+                          {
+                            id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                            title: '',
+                            description: '',
+                            imagePath: null,
+                            tip: null,
+                            role: null,
+                            displayOrder: current.steps.length + 1,
+                          },
+                        ],
+                      }))
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Step
+                  </Button>
+                )}
+              </div>
+
+              {howToUse.steps.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+                  No walkthrough steps added. The public tab stays hidden until walkthrough content is provided.
+                </p>
+              ) : (
+                <ol className="space-y-4">
+                  {howToUse.steps.map((step, index) => (
+                    <li
+                      key={step.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"
+                    >
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold text-slate-900">
+                          Step {index + 1}
+                        </h4>
+                        {!readOnly && (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              disabled={index === 0}
+                              aria-label={`Move step ${index + 1} up`}
+                              onClick={() => moveWalkthroughStep(index, -1)}
+                            >
+                              <ArrowUp className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              disabled={index === howToUse.steps.length - 1}
+                              aria-label={`Move step ${index + 1} down`}
+                              onClick={() => moveWalkthroughStep(index, 1)}
+                            >
+                              <ArrowDown className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Delete step ${index + 1}`}
+                              onClick={() =>
+                                setHowToUse((current) => ({
+                                  ...current,
+                                  steps: current.steps
+                                    .filter((item) => item.id !== step.id)
+                                    .map((item, stepIndex) => ({
+                                      ...item,
+                                      displayOrder: stepIndex + 1,
+                                    })),
+                                }))
+                              }
+                            >
+                              <Trash2 className="h-4 w-4 text-rose-600" />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-slate-700">Title *</label>
+                          <Input
+                            value={step.title}
+                            disabled={readOnly}
+                            onChange={(event) =>
+                              updateWalkthroughStep(step.id, { title: event.target.value })
+                            }
+                            placeholder="e.g. Sign in to the Horizon portal"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-slate-700">Role (optional)</label>
+                          <Input
+                            value={step.role ?? ''}
+                            disabled={readOnly}
+                            onChange={(event) =>
+                              updateWalkthroughStep(step.id, { role: event.target.value })
+                            }
+                            placeholder="Admin, Manager, Analyst..."
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-2">
+                          <label className="text-xs font-medium text-slate-700">Description *</label>
+                          <Textarea
+                            value={step.description}
+                            disabled={readOnly}
+                            onChange={(event) =>
+                              updateWalkthroughStep(step.id, {
+                                description: event.target.value,
+                              })
+                            }
+                            placeholder="Explain what to do and what the user should expect..."
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-2">
+                          <label className="text-xs font-medium text-slate-700">Tip or note (optional)</label>
+                          <Textarea
+                            value={step.tip ?? ''}
+                            disabled={readOnly}
+                            onChange={(event) =>
+                              updateWalkthroughStep(step.id, { tip: event.target.value })
+                            }
+                            placeholder="A helpful hint or caution..."
+                          />
+                        </div>
+                        <div className="space-y-3 md:col-span-2">
+                          <label className="text-xs font-medium text-slate-700">Step image (optional)</label>
+                          {step.imagePath && (
+                            <img
+                              src={step.imagePath}
+                              alt={`Preview for ${step.title || `step ${index + 1}`}`}
+                              className="max-h-64 w-full rounded-xl border border-slate-200 bg-white object-contain"
+                            />
+                          )}
+                          {!readOnly && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label
+                                htmlFor={`walkthrough-image-${step.id}`}
+                                className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                              >
+                                <ImagePlus className="h-4 w-4 text-blue-600" />
+                                {step.imagePath ? 'Replace image' : 'Upload image'}
+                                <input
+                                  id={`walkthrough-image-${step.id}`}
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp"
+                                  disabled={uploadProgress !== null}
+                                  className="sr-only"
+                                  onChange={(event) => {
+                                    void handleWalkthroughImageUpload(
+                                      step.id,
+                                      event.currentTarget.files?.[0],
+                                    );
+                                    event.currentTarget.value = '';
+                                  }}
+                                />
+                              </label>
+                              {step.imagePath && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    updateWalkthroughStep(step.id, { imagePath: null })
+                                  }
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Remove image
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
           )}
 
           {activeTab === 'features' && (

@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
   contentSectionInputSchema,
   externalLinkInputSchema,
   productInputSchema,
+  productWalkthroughInputSchema,
 } from '@mobileum/shared';
 import { requirePool } from '../config/database.js';
 import { env } from '../config/env.js';
@@ -40,9 +42,63 @@ const useCaseInputSchema = z.object({
   displayOrder: z.number().int().min(0).default(0),
 });
 
+async function replaceProductWalkthrough(
+  client: PoolClient,
+  productId: string,
+  walkthrough: z.infer<typeof productWalkthroughInputSchema>,
+): Promise<string[]> {
+  const existing = await client.query<{ image_path: string | null }>(
+    `SELECT image_path FROM product_walkthrough_steps WHERE product_id = $1`,
+    [productId],
+  );
+  const publicBasePath = (process.env.PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+  const normalizeMediaPath = (imagePath: string | null | undefined) =>
+    imagePath && publicBasePath && imagePath.startsWith(`${publicBasePath}/api/media/`)
+      ? imagePath.slice(publicBasePath.length)
+      : imagePath;
+  const retainedPaths = new Set(
+    walkthrough.steps
+      .map((step) => normalizeMediaPath(step.imagePath))
+      .filter((imagePath): imagePath is string => Boolean(imagePath)),
+  );
+
+  await client.query(
+    `UPDATE products
+     SET how_to_use_access_url = $2, how_to_use_prerequisites = $3
+     WHERE id = $1`,
+    [productId, walkthrough.accessUrl ?? null, walkthrough.prerequisites ?? null],
+  );
+  await client.query(`DELETE FROM product_walkthrough_steps WHERE product_id = $1`, [productId]);
+
+  for (const [index, step] of walkthrough.steps.entries()) {
+    await client.query(
+      `INSERT INTO product_walkthrough_steps
+         (product_id, title, description, image_path, tip, role, display_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        productId,
+        step.title,
+        step.description,
+        normalizeMediaPath(step.imagePath) ?? null,
+        step.tip ?? null,
+        step.role ?? null,
+        index + 1,
+      ],
+    );
+  }
+
+  return existing.rows
+    .map((row) => row.image_path)
+    .filter(
+      (imagePath): imagePath is string =>
+        imagePath !== null && !retainedPaths.has(imagePath),
+    );
+}
+
 const productUpsertBodySchema = productInputSchema.extend({
   features: z.array(featureInputSchema).optional(),
   useCases: z.array(useCaseInputSchema).optional(),
+  howToUse: productWalkthroughInputSchema.optional(),
   externalLinks: z.array(externalLinkInputSchema).optional(),
   sections: z.array(contentSectionInputSchema).optional(),
   imagesOrder: z
@@ -188,6 +244,10 @@ adminProductsRouter.post(
 
         const productId = inserted.rows[0]!.id;
 
+        if (data.howToUse) {
+          await replaceProductWalkthrough(client, productId, data.howToUse);
+        }
+
         if (data.features?.length) {
           for (const [idx, feat] of data.features.entries()) {
             await client.query(
@@ -282,6 +342,7 @@ adminProductsRouter.put(
         thumbnail_path: string | null;
         original_filename: string;
       }> = [];
+      const deletedWalkthroughImages: string[] = [];
       const pool = requirePool();
       const adminId = req.adminSession!.user.id;
       const client = await pool.connect();
@@ -362,6 +423,12 @@ adminProductsRouter.put(
             adminId,
           ],
         );
+
+        if (data.howToUse) {
+          deletedWalkthroughImages.push(
+            ...(await replaceProductWalkthrough(client, productId, data.howToUse)),
+          );
+        }
 
         if (data.features) {
           await client.query(`DELETE FROM product_features WHERE product_id = $1`, [productId]);
@@ -485,6 +552,11 @@ adminProductsRouter.put(
               ),
             );
           }
+        }
+        for (const imagePath of deletedWalkthroughImages) {
+          safeUnlink(
+            resolveSafeStoragePath(imagePath.replace(/^\/api\/media\//, '')),
+          );
         }
         const product = await hydrateProductDetail(pool, 'p.id = $1', [productId]);
         res.json({ product });

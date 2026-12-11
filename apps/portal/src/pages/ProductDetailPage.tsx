@@ -4,75 +4,39 @@ import { motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
-  BadgeCheck,
-  BarChart3,
-  BellRing,
-  CheckCircle2,
-  CheckSquare,
-  Columns3,
-  Cpu,
   ExternalLink,
-  FileText,
-  GitCompare,
-  History,
   Layers,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
   Star,
-  Target,
 } from 'lucide-react';
 import type {
   ProductContentSectionDTO,
   ProductDetailDTO,
+  ProductDetailTabId,
   ProductSummaryDTO,
 } from '@mobileum/shared';
+import { PRODUCT_DETAIL_TABS } from '@mobileum/shared';
 import { catalogueApi } from '@/api/catalogueApi';
+import { CategoryIcon } from '@/components/CategoryIcon';
 import { ProductCard } from '@/components/home/ProductCard';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
+import { HowToUseSteps } from '@/components/product/HowToUseSteps';
 import { ScreenshotGallery } from '@/components/product/ScreenshotGallery';
 import { VideoDemoSection } from '@/components/product/VideoDemoSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  CONTENT_ICON_TONES,
+  getIconsForTexts,
+} from '@/lib/getIconForText';
 
-const FEATURE_ICONS: Record<string, typeof ShieldCheck> = {
-  ShieldCheck,
-  BadgeCheck,
-  BellRing,
-  SlidersHorizontal,
-  GitCompare,
-  CheckSquare,
-  History,
-  BarChart3,
-  Target,
-  Columns3,
-  FileText,
-  Sparkles,
-  Cpu,
-};
-
-type ProductDetailTab =
-  | 'overview'
-  | 'screenshots'
-  | 'problem_solution'
-  | 'features'
-  | 'videos'
-  | 'use_cases';
-
-const PRODUCT_DETAIL_TABS: Array<{ id: ProductDetailTab; label: string }> = [
-  { id: 'overview', label: 'Product Overview' },
-  { id: 'screenshots', label: 'Screenshot Gallery' },
-  { id: 'problem_solution', label: 'Problem & Solution' },
-  { id: 'features', label: 'Key Features' },
-  { id: 'videos', label: 'Demonstration Videos' },
-  { id: 'use_cases', label: 'Use Cases' },
-];
+type ProductDetailTab = ProductDetailTabId;
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ProductDetailTab>('overview');
   const [product, setProduct] = useState<ProductDetailDTO | null>(null);
   const [previous, setPrevious] = useState<ProductSummaryDTO | null>(null);
@@ -90,6 +54,7 @@ export function ProductDetailPage() {
     let active = true;
     const loadProduct = async () => {
       setLoading(true);
+      setLoadError(null);
       try {
         const result = await catalogueApi.getProductBySlug(slug);
         if (!active) return;
@@ -97,8 +62,13 @@ export function ProductDetailPage() {
         setPrevious(result.previous);
         setNext(result.next);
         setRelated(result.related);
-      } catch {
-        if (active) setProduct(null);
+      } catch (err) {
+        if (active) {
+          setProduct(null);
+          setLoadError(
+            err instanceof Error ? err.message : 'Unable to load this product.',
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -129,10 +99,12 @@ export function ProductDetailPage() {
         <Navbar />
         <main className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center px-6 py-24 text-center">
           <h1 className="text-3xl font-semibold text-slate-900">
-            Product Showcase Not Found
+            {loadError ? 'Unable to Load Product' : 'Product Showcase Not Found'}
           </h1>
           <p className="mt-3 text-sm text-slate-600">
-            The requested product is unavailable or has not been published.
+            {loadError
+              ? `There was a problem loading this product: ${loadError}`
+              : 'The requested product is unavailable or has not been published.'}
           </p>
           <Button asChild className="mt-7">
             <Link to="/products">
@@ -152,6 +124,23 @@ export function ProductDetailPage() {
 
   const primaryImage =
     product.images.find((img) => img.isPrimary) ?? product.images[0] ?? null;
+  const orderedFeatures = [...product.features].sort(
+    (first, second) => first.displayOrder - second.displayOrder,
+  );
+  const featureIcons = getIconsForTexts(
+    orderedFeatures.map((feature) => ({
+      text: `${feature.title} ${feature.description ?? ''}`,
+      preferredIconName: feature.iconName,
+    })),
+  );
+  const orderedUseCases = [...product.useCases].sort(
+    (first, second) => first.displayOrder - second.displayOrder,
+  );
+  const useCaseIcons = getIconsForTexts(
+    orderedUseCases.map((useCase) => ({
+      text: `${useCase.title} ${useCase.description ?? ''} ${useCase.industrySegment ?? ''}`,
+    })),
+  );
 
   const liveDemoLink = product.externalLinks.find(
     (link) => link.linkType === 'live_demo',
@@ -316,35 +305,31 @@ export function ProductDetailPage() {
         return (
           <SectionContainer key={section.id} title={section.title}>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {[...product.features]
-                .sort((a, b) => a.displayOrder - b.displayOrder)
-                .map((feature, idx) => {
-                  const Icon =
-                    (feature.iconName && FEATURE_ICONS[feature.iconName]) ||
-                    CheckCircle2;
-                  return (
-                    <motion.div
-                      key={feature.id}
-                      initial={{ opacity: 0, y: 12 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.2 }}
-                      transition={{ duration: 0.3, delay: idx * 0.04 }}
-                      className="group rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-violet-300 hover:shadow-glow"
-                    >
-                      <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-blue to-brand-violet text-white shadow-glow transition-transform group-hover:scale-105">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <h3 className="mt-4 text-base font-semibold text-slate-900">
-                        {feature.title}
-                      </h3>
-                      {feature.description && (
-                        <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                          {feature.description}
-                        </p>
-                      )}
-                    </motion.div>
-                  );
-                })}
+              {orderedFeatures.map((feature, idx) => {
+                const Icon = featureIcons[idx] ?? Layers;
+                return (
+                  <motion.div
+                    key={feature.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ duration: 0.3, delay: idx * 0.04 }}
+                    className="group rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-violet-300 hover:shadow-glow"
+                  >
+                    <div className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border ${CONTENT_ICON_TONES[idx % CONTENT_ICON_TONES.length]} shadow-sm transition-transform group-hover:scale-105`}>
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <h3 className="mt-4 text-base font-semibold text-slate-900">
+                      {feature.title}
+                    </h3>
+                    {feature.description && (
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                        {feature.description}
+                      </p>
+                    )}
+                  </motion.div>
+                );
+              })}
             </div>
           </SectionContainer>
         );
@@ -364,9 +349,9 @@ export function ProductDetailPage() {
         return (
           <SectionContainer key={section.id} title={section.title}>
             <div className="grid gap-5 md:grid-cols-2">
-              {[...product.useCases]
-                .sort((a, b) => a.displayOrder - b.displayOrder)
-                .map((uc) => (
+              {orderedUseCases.map((uc, idx) => {
+                const Icon = useCaseIcons[idx] ?? Layers;
+                return (
                   <div
                     key={uc.id}
                     className="rounded-2xl border border-blue-200 bg-gradient-to-br from-white via-blue-50/50 to-violet-50/70 p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-card"
@@ -376,16 +361,22 @@ export function ProductDetailPage() {
                         {uc.industrySegment}
                       </Badge>
                     )}
-                    <h3 className="inline-flex rounded-lg bg-blue-50 px-3 py-1.5 text-base font-semibold text-brand-blue ring-1 ring-blue-200">
-                      {uc.title}
-                    </h3>
+                    <div className="flex items-center gap-3">
+                      <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${CONTENT_ICON_TONES[idx % CONTENT_ICON_TONES.length]}`}>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <h3 className="text-base font-semibold text-brand-blue">
+                        {uc.title}
+                      </h3>
+                    </div>
                     {uc.description && (
-                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                      <p className="mt-3 text-sm leading-relaxed text-slate-600">
                         {uc.description}
                       </p>
                     )}
                   </div>
-                ))}
+                );
+              })}
             </div>
           </SectionContainer>
         );
@@ -398,7 +389,6 @@ export function ProductDetailPage() {
 
   const sectionsByTab: Record<ProductDetailTab, ProductContentSectionDTO[]> = {
     overview: orderedSections.filter((section) => section.sectionType === 'overview'),
-    screenshots: orderedSections.filter((section) => section.sectionType === 'screenshots'),
     problem_solution: orderedSections
       .filter((section) =>
         [
@@ -409,17 +399,39 @@ export function ProductDetailPage() {
         ].includes(section.sectionType),
       )
       .slice(0, 1),
+    screenshots: orderedSections.filter((section) => section.sectionType === 'screenshots'),
     features: orderedSections.filter((section) => section.sectionType === 'features'),
     videos: orderedSections.filter((section) => section.sectionType === 'videos'),
+    how_to_use: [],
     use_cases: orderedSections.filter((section) => section.sectionType === 'use_cases'),
   };
-  const activeSectionContent = sectionsByTab[activeTab].map(renderSection);
+  const walkthrough = product.howToUse;
+  const hasWalkthrough = Boolean(
+    walkthrough &&
+      (walkthrough.steps.length > 0 ||
+        walkthrough.accessUrl?.trim() ||
+        walkthrough.prerequisites?.trim()),
+  );
+  const visibleTabs = PRODUCT_DETAIL_TABS.filter(
+    (tab) => tab.id !== 'how_to_use' || hasWalkthrough,
+  );
+  const activeSectionContent =
+    activeTab === 'how_to_use' && walkthrough && hasWalkthrough
+      ? [
+          <SectionContainer key="how-to-use" title="How to Use">
+            <HowToUseSteps walkthrough={walkthrough} productName={product.name} />
+          </SectionContainer>,
+        ]
+      : activeTab === 'how_to_use'
+        ? []
+        : sectionsByTab[activeTab].map(renderSection);
   const emptyTabMessages: Record<ProductDetailTab, string> = {
     overview: 'No product overview is available yet.',
-    screenshots: 'No screenshots are available yet.',
     problem_solution: 'No problem and solution details are available yet.',
+    screenshots: 'No screenshots are available yet.',
     features: 'No key features are available yet.',
     videos: 'No demonstration videos are available yet.',
+    how_to_use: 'No walkthrough is available yet.',
     use_cases: 'No use cases are available yet.',
   };
 
@@ -473,7 +485,10 @@ export function ProductDetailPage() {
                     to={`/products?category=${encodeURIComponent(product.categorySlug)}`}
                   >
                     <Badge variant="default" className="hover:bg-[#DBEAFE]">
-                      <Layers className="h-3.5 w-3.5" />
+                      <CategoryIcon
+                        iconPath={product.categoryIconPath}
+                        className="h-3.5 w-3.5"
+                      />
                       {product.categoryName}
                     </Badge>
                   </Link>
@@ -611,7 +626,7 @@ export function ProductDetailPage() {
             aria-orientation="horizontal"
             className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"
           >
-            {PRODUCT_DETAIL_TABS.map((tab, index) => (
+            {visibleTabs.map((tab, index) => (
               <button
                 key={tab.id}
                 id={`product-detail-tab-${tab.id}`}
@@ -624,20 +639,20 @@ export function ProductDetailPage() {
                 onKeyDown={(event) => {
                   let targetIndex = index;
                   if (event.key === 'ArrowRight') {
-                    targetIndex = (index + 1) % PRODUCT_DETAIL_TABS.length;
+                    targetIndex = (index + 1) % visibleTabs.length;
                   } else if (event.key === 'ArrowLeft') {
                     targetIndex =
-                      (index - 1 + PRODUCT_DETAIL_TABS.length) %
-                      PRODUCT_DETAIL_TABS.length;
+                      (index - 1 + visibleTabs.length) %
+                      visibleTabs.length;
                   } else if (event.key === 'Home') {
                     targetIndex = 0;
                   } else if (event.key === 'End') {
-                    targetIndex = PRODUCT_DETAIL_TABS.length - 1;
+                    targetIndex = visibleTabs.length - 1;
                   } else {
                     return;
                   }
                   event.preventDefault();
-                  const targetTab = PRODUCT_DETAIL_TABS[targetIndex];
+                  const targetTab = visibleTabs[targetIndex];
                   if (targetTab) {
                     setActiveTab(targetTab.id);
                     document

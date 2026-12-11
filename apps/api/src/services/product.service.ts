@@ -8,6 +8,7 @@ import type {
   ProductSummaryDTO,
   ProductUseCaseDTO,
   ProductVideoDTO,
+  ProductWalkthroughStepDTO,
   PublicationStatus,
   SectionType,
   ExternalLinkType,
@@ -22,6 +23,7 @@ interface ProductRow {
   category_id: string;
   category_name: string;
   category_slug: string;
+  category_icon_path: string | null;
   product_type_id: string;
   product_type_name: string;
   product_type_slug: string;
@@ -35,6 +37,8 @@ interface ProductRow {
   industry_segments: string | null;
   technologies_used: string | null;
   target_customers: string | null;
+  how_to_use_access_url: string | null;
+  how_to_use_prerequisites: string | null;
   thumbnail_path: string | null;
   logo_path: string | null;
   publication_status: PublicationStatus;
@@ -52,6 +56,7 @@ function mapSummary(row: ProductRow): ProductSummaryDTO {
     categoryId: row.category_id,
     categoryName: row.category_name,
     categorySlug: row.category_slug,
+    categoryIconPath: row.category_icon_path,
     productTypeId: row.product_type_id,
     productTypeName: row.product_type_name,
     productTypeSlug: row.product_type_slug,
@@ -148,6 +153,7 @@ export async function queryProductSummaries(
        p.*,
        c.name AS category_name,
        c.slug AS category_slug,
+       c.icon_path AS category_icon_path,
        pt.name AS product_type_name,
        pt.slug AS product_type_slug
      FROM products p
@@ -178,6 +184,7 @@ export async function hydrateProductDetail(
        p.*,
        c.name AS category_name,
        c.slug AS category_slug,
+       c.icon_path AS category_icon_path,
        pt.name AS product_type_name,
        pt.slug AS product_type_slug
      FROM products p
@@ -191,7 +198,15 @@ export async function hydrateProductDetail(
   const row = prodRes.rows[0];
   if (!row) return null;
 
-  const [imagesRes, videosRes, featuresRes, useCasesRes, sectionsRes, linksRes] =
+  const [
+    imagesRes,
+    videosRes,
+    featuresRes,
+    useCasesRes,
+    walkthroughStepsRes,
+    sectionsRes,
+    linksRes,
+  ] =
     await Promise.all([
       db.query<{
         id: string;
@@ -245,6 +260,19 @@ export async function hydrateProductDetail(
         display_order: number;
       }>(
         `SELECT * FROM product_use_cases WHERE product_id = $1 ORDER BY display_order ASC`,
+        [row.id],
+      ),
+      db.query<{
+        id: string;
+        title: string;
+        description: string;
+        image_path: string | null;
+        tip: string | null;
+        role: string | null;
+        display_order: number;
+      }>(
+        `SELECT * FROM product_walkthrough_steps
+         WHERE product_id = $1 ORDER BY display_order ASC`,
         [row.id],
       ),
       db.query<{
@@ -317,6 +345,18 @@ export async function hydrateProductDetail(
     displayOrder: uc.display_order,
   }));
 
+  const howToUseSteps: ProductWalkthroughStepDTO[] = walkthroughStepsRes.rows.map(
+    (step) => ({
+      id: step.id,
+      title: step.title,
+      description: step.description,
+      imagePath: step.image_path,
+      tip: step.tip,
+      role: step.role,
+      displayOrder: step.display_order,
+    }),
+  );
+
   const sections: ProductContentSectionDTO[] = sectionsRes.rows.map((s) => ({
     id: s.id,
     sectionKey: s.section_key,
@@ -356,6 +396,11 @@ export async function hydrateProductDetail(
     videos,
     features,
     useCases,
+    howToUse: {
+      accessUrl: row.how_to_use_access_url,
+      prerequisites: row.how_to_use_prerequisites,
+      steps: howToUseSteps,
+    },
     sections,
     externalLinks,
   };

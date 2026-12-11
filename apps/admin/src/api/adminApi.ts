@@ -259,6 +259,17 @@ export const adminApi = {
       onProgress,
     ),
 
+  uploadProductWalkthroughImage: (
+    productId: string,
+    formData: FormData,
+    onProgress?: (pct: number) => void,
+  ) =>
+    uploadWithProgress<{ filePath: string }>(
+      `/products/${encodeURIComponent(productId)}/how-to-use-image`,
+      formData,
+      onProgress,
+    ),
+
   uploadProductThumbnail: (productId: string, file: File) => {
     const fd = new FormData();
     fd.append('file', file);

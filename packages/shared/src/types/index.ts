@@ -73,6 +73,22 @@ export interface ProductUseCaseDTO {
   displayOrder: number;
 }
 
+export interface ProductWalkthroughStepDTO {
+  id: string;
+  title: string;
+  description: string;
+  imagePath: string | null;
+  tip: string | null;
+  role: string | null;
+  displayOrder: number;
+}
+
+export interface ProductWalkthroughDTO {
+  accessUrl: string | null;
+  prerequisites: string | null;
+  steps: ProductWalkthroughStepDTO[];
+}
+
 export interface ProductContentSectionDTO {
   id: string;
   sectionKey: string;
@@ -98,6 +114,7 @@ export interface ProductSummaryDTO {
   categoryId: string;
   categoryName: string;
   categorySlug: string;
+  categoryIconPath?: string | null;
   productTypeId: string;
   productTypeName: string;
   productTypeSlug: string;
@@ -125,6 +142,7 @@ export interface ProductDetailDTO extends ProductSummaryDTO {
   videos: ProductVideoDTO[];
   features: ProductFeatureDTO[];
   useCases: ProductUseCaseDTO[];
+  howToUse?: ProductWalkthroughDTO;
   sections: ProductContentSectionDTO[];
   externalLinks: ProductExternalLinkDTO[];
 }

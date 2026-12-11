@@ -95,6 +95,7 @@ npm run db:migrate
 
 Expected output:
 * Applies `001_initial_schema.sql`, `002_seed_reference_data.sql`, and `003_portal_settings_and_resets.sql`.
+* Applies `004_product_walkthrough.sql`, which adds optional product walkthrough fields and ordered steps without changing existing product records.
 * Records SHA-256 checksums in `schema_migrations` so reruns are safe and idempotent.
 
 ---
@@ -174,7 +175,7 @@ sudo mkdir -p /var/lib/mobileum-sales-demo/storage/{products,categories,shared}
 sudo chown -R mobileum:mobileum /var/lib/mobileum-sales-demo/storage
 ```
 
-Media is stored under immutable UUID paths (`products/{product-uuid}/{images,videos,thumbnails}/`), so renaming products or slugs never breaks existing media URLs.
+Media is stored under immutable UUID paths (`products/{product-uuid}/{images,videos,thumbnails,how-to-use}/`), so renaming products or slugs never breaks existing media URLs.
 
 ---
 

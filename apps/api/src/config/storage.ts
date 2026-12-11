@@ -31,11 +31,11 @@ export function getTempUploadDir(): string {
 
 /**
  * Immutable UUID-scoped product media directory:
- * storage/products/{product-uuid}/{images|videos|thumbnails|chunks}/
+ * storage/products/{product-uuid}/{images|videos|thumbnails|chunks|how-to-use}/
  */
 export function getProductMediaDir(
   productId: string,
-  kind: 'images' | 'videos' | 'thumbnails' | 'chunks',
+  kind: 'images' | 'videos' | 'thumbnails' | 'chunks' | 'how-to-use',
 ): string {
   if (!UUID_REGEX.test(productId)) {
     throw new Error('Invalid product UUID for media path resolution');

@@ -6,9 +6,9 @@ import {
   Maximize2,
   Pause,
   Play,
-  X,
 } from 'lucide-react';
 import type { ProductImageDTO } from '@mobileum/shared';
+import { ScreenshotLightbox } from '@/components/product/ScreenshotLightbox';
 
 interface ScreenshotGalleryProps {
   images: ProductImageDTO[];
@@ -54,17 +54,6 @@ export function ScreenshotGallery({
     const id = window.setInterval(goNext, 2000);
     return () => window.clearInterval(id);
   }, [isAutoPlaying, lightboxOpen, count, goNext]);
-
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false);
-      if (e.key === 'ArrowRight') goNext();
-      if (e.key === 'ArrowLeft') goPrev();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxOpen, goNext, goPrev]);
 
   if (!activeImage) {
     return null;
@@ -233,84 +222,24 @@ export function ScreenshotGallery({
         </div>
       )}
 
-      {/* Full-Screen Lightbox Viewer */}
-      <AnimatePresence>
-        {lightboxOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${productName} full-screen screenshot viewer`}
-            className="fixed inset-0 z-50 flex flex-col bg-slate-900/90 p-4 backdrop-blur-sm sm:p-6"
-          >
-            <div className="flex items-center justify-between gap-4 pb-3 text-white">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {activeImage.caption ?? productName}
-                </p>
-                <p className="text-xs text-slate-300">
-                  Screenshot {activeIndex + 1} of {count} • Press Esc to close
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(false)}
-                aria-label="Close full-screen viewer"
-                className="rounded-xl border border-white/20 bg-white/10 p-2 text-white transition-colors hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-slate-950">
-              {failedImageIds.includes(activeImage.id) ? (
-                <p className="text-sm font-medium text-slate-300">
-                  Screenshot unavailable
-                </p>
-              ) : (
-                <img
-                  src={activeImage.filePath}
-                  alt={activeImage.caption ?? productName}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() =>
-                    setFailedImageIds((current) =>
-                      current.includes(activeImage.id)
-                        ? current
-                        : [...current, activeImage.id],
-                    )
-                  }
-                  className="max-h-full max-w-full object-contain"
-                />
-              )}
-
-              {count > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={goPrev}
-                    aria-label="Previous screenshot"
-                    className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full border border-slate-200 bg-white/95 p-3 text-slate-800 hover:border-[#93C5FD]"
-                  >
-                    <ChevronLeft className="h-6 w-6" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={goNext}
-                    aria-label="Next screenshot"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full border border-slate-200 bg-white/95 p-3 text-slate-800 hover:border-[#93C5FD]"
-                  >
-                    <ChevronRight className="h-6 w-6" />
-                  </button>
-                </>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ScreenshotLightbox
+        open={lightboxOpen}
+        imagePath={activeImage.filePath}
+        alt={activeImage.caption ?? productName}
+        title={activeImage.caption ?? productName}
+        currentLabel={`Screenshot ${activeIndex + 1} of ${count}`}
+        imageFailed={failedImageIds.includes(activeImage.id)}
+        onImageError={() =>
+          setFailedImageIds((current) =>
+            current.includes(activeImage.id)
+              ? current
+              : [...current, activeImage.id],
+          )
+        }
+        onClose={() => setLightboxOpen(false)}
+        onPrevious={count > 1 ? goPrev : undefined}
+        onNext={count > 1 ? goNext : undefined}
+      />
     </div>
   );
 }

@@ -32,8 +32,10 @@ async function runMigrations(): Promise<void> {
       .sort();
 
     for (const file of files) {
-      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      const rawSql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      const sql = rawSql.replace(/\r\n?/g, '\n');
       const checksum = crypto.createHash('sha256').update(sql).digest('hex');
+      const rawChecksum = crypto.createHash('sha256').update(rawSql).digest('hex');
 
       const existing = await client.query<{ checksum: string }>(
         'SELECT checksum FROM schema_migrations WHERE version = $1',
@@ -41,7 +43,10 @@ async function runMigrations(): Promise<void> {
       );
 
       if (existing.rows.length > 0) {
-        if (existing.rows[0]?.checksum !== checksum) {
+        if (
+          existing.rows[0]?.checksum !== checksum &&
+          existing.rows[0]?.checksum !== rawChecksum
+        ) {
           throw new Error(
             `Migration checksum mismatch for already-applied migration: ${file}`,
           );
