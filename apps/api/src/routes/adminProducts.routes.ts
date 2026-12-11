@@ -8,7 +8,11 @@ import {
 } from '@mobileum/shared';
 import { requirePool } from '../config/database.js';
 import { env } from '../config/env.js';
-import { UUID_REGEX, removeProductStorageDir } from '../config/storage.js';
+import {
+  resolveSafeStoragePath,
+  UUID_REGEX,
+  removeProductStorageDir,
+} from '../config/storage.js';
 import {
   PREVIEW_COOKIE_NAME,
   requireAuth,
@@ -17,6 +21,7 @@ import {
 } from '../middleware/auth.js';
 import { logProductActivity } from '../services/audit.service.js';
 import { hydrateProductDetail } from '../services/product.service.js';
+import { safeUnlink } from '../utils/fileSecurity.js';
 
 export const adminProductsRouter = Router();
 adminProductsRouter.use(requireAuth);
@@ -62,7 +67,9 @@ const productUpsertBodySchema = productInputSchema.extend({
     .optional(),
 });
 
-const productPatchSchema = productUpsertBodySchema.partial();
+const productPatchSchema = productUpsertBodySchema
+  .extend({ videosToDelete: z.array(z.string().uuid()).optional() })
+  .partial();
 
 adminProductsRouter.get(
   '/products',
@@ -269,6 +276,12 @@ adminProductsRouter.put(
         return;
       }
       const data = parsed.data;
+      const deletedVideos: Array<{
+        id: string;
+        file_path: string;
+        thumbnail_path: string | null;
+        original_filename: string;
+      }> = [];
       const pool = requirePool();
       const adminId = req.adminSession!.user.id;
       const client = await pool.connect();
@@ -424,6 +437,32 @@ adminProductsRouter.put(
           }
         }
 
+        if (data.videosToDelete?.length) {
+          const deleted = await client.query<{
+            id: string;
+            file_path: string;
+            thumbnail_path: string | null;
+            original_filename: string;
+          }>(
+            `DELETE FROM product_videos
+             WHERE product_id = $1 AND id = ANY($2::uuid[])
+             RETURNING id, file_path, thumbnail_path, original_filename`,
+            [productId, data.videosToDelete],
+          );
+          deletedVideos.push(...deleted.rows);
+
+          for (const video of deleted.rows) {
+            await logProductActivity(client, {
+              productId,
+              adminUserId: adminId,
+              action: 'media.video_deleted',
+              entityType: 'media',
+              entityId: video.id,
+              details: { filename: video.original_filename },
+            });
+          }
+        }
+
         await logProductActivity(client, {
           productId,
           adminUserId: adminId,
@@ -433,6 +472,20 @@ adminProductsRouter.put(
         });
 
         await client.query('COMMIT');
+        for (const video of deletedVideos) {
+          safeUnlink(
+            resolveSafeStoragePath(
+              video.file_path.replace(/^\/api\/media\//, ''),
+            ),
+          );
+          if (video.thumbnail_path) {
+            safeUnlink(
+              resolveSafeStoragePath(
+                video.thumbnail_path.replace(/^\/api\/media\//, ''),
+              ),
+            );
+          }
+        }
         const product = await hydrateProductDetail(pool, 'p.id = $1', [productId]);
         res.json({ product });
       } catch (err) {

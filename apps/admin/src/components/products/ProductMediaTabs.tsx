@@ -542,7 +542,7 @@ export function VideosTab({
         open={Boolean(deleteId)}
         onOpenChange={(open) => !open && setDeleteId(null)}
         title="Remove Demonstration Video?"
-        description="This removes the video from the product."
+        description="This video will be removed when you save the draft."
         confirmLabel="Remove"
         destructive
         loading={deleting}

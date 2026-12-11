@@ -126,6 +126,7 @@ export function ProductEditorPage() {
   // Dynamic collections
   const [images, setImages] = useState<ProductImageDTO[]>([]);
   const [videos, setVideos] = useState<ProductVideoDTO[]>([]);
+  const [videosToDelete, setVideosToDelete] = useState<string[]>([]);
   const [features, setFeatures] = useState<ProductFeatureDTO[]>([]);
   const [useCases, setUseCases] = useState<ProductUseCaseDTO[]>([]);
   const [externalLinks, setExternalLinks] = useState<ProductExternalLinkDTO[]>([]);
@@ -183,6 +184,7 @@ export function ProductEditorPage() {
         setTargetCustomers(loaded.targetCustomers ?? '');
         setImages(loaded.images);
         setVideos(loaded.videos);
+        setVideosToDelete([]);
         setFeatures(loaded.features);
         setUseCases(loaded.useCases);
         setExternalLinks(loaded.externalLinks);
@@ -263,6 +265,7 @@ export function ProductEditorPage() {
         description: vid.description ?? null,
         displayOrder: i + 1,
       })),
+      videosToDelete,
     };
   };
 
@@ -287,6 +290,10 @@ export function ProductEditorPage() {
     }
 
     setFeedback({ type: 'info', message: 'Draft saved to backend database.' });
+    if (res.data?.product) {
+      setVideos(res.data.product.videos);
+      setVideosToDelete([]);
+    }
     if (isNew && res.data?.product?.id) {
       navigate(`/products/${res.data.product.id}/edit`, { replace: true });
     }
@@ -381,22 +388,12 @@ export function ProductEditorPage() {
   };
 
   const handleVideoDelete = async (videoId: string): Promise<boolean> => {
-    if (mode === 'ui_preview') {
-      setVideos((prev) => prev.filter((video) => video.id !== videoId));
-      return true;
-    }
-
-    const res = await adminApi.deleteMedia(videoId);
-    if (!res.ok) {
-      setFeedback({
-        type: res.awaitingBackend ? 'warning' : 'error',
-        message: res.error ?? 'Unable to delete demonstration video.',
-      });
-      return false;
-    }
-
     setVideos((prev) => prev.filter((video) => video.id !== videoId));
-    setFeedback({ type: 'info', message: 'Demonstration video deleted.' });
+    if (mode !== 'ui_preview') {
+      setVideosToDelete((prev) =>
+        prev.includes(videoId) ? prev : [...prev, videoId],
+      );
+    }
     return true;
   };
 
